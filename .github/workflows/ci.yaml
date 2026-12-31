@@ -4,22 +4,25 @@ on:
   push:
     branches:
       - main
-  pull_request_target:
+  pull_request:
     branches:
       - main
     types: [labeled]
 
+permissions:
+  contents: read
+
+# Only pushes to main may use cloud credentials. Labeled PRs run local checks.
 jobs:
   check-lint:
     name: check-lint
     runs-on: ubuntu-latest
-    if: contains(github.event.pull_request.labels.*.name, 'safe to test') || ${{ github.event_name }} == 'push'
+    if: github.event_name == 'push' || github.event.label.name == 'safe to test'
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
-      - uses: actions/cache@v2
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -36,12 +39,11 @@ jobs:
   check-deps:
     name: check-deps
     runs-on: ubuntu-latest
-    if: contains(github.event.pull_request.labels.*.name, 'safe to test') || ${{ github.event_name }} == 'push'
+    if: github.event_name == 'push' || github.event.label.name == 'safe to test'
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
+          persist-credentials: false
       - name: cargo-deny
         uses: EmbarkStudios/cargo-deny-action@v1
         with:
@@ -49,13 +51,12 @@ jobs:
   foundation:
     name: foundation
     runs-on: ubuntu-latest
-    if: contains(github.event.pull_request.labels.*.name, 'safe to test') || ${{ github.event_name }} == 'push'
+    if: github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
-      - uses: actions/cache@v2
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -75,6 +76,7 @@ jobs:
   pubsub:
     name: pubsub
     runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.label.name == 'safe to test'
     services:
       pubsub:
         image: messagebird/gcloud-pubsub-emulator:latest
@@ -83,11 +85,10 @@ jobs:
         env:
           PUBSUB_PROJECT1: "local-project,test-topic:test-subscription,test-topic1:test-subscription1"
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
-      - uses: actions/cache@v2
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -101,17 +102,20 @@ jobs:
           RUSTFLAGS: "-A dead_code -A unused"
         run: cargo test --release --all-features --manifest-path pubsub/Cargo.toml
       - name: Setup gcloud
+        if: github.event_name == 'push'
         uses: google-github-actions/setup-gcloud@v0.6.0
         with:
           service_account_key: ${{ secrets.STORAGE_CREDENTIALS }}
           export_default_credentials: true
       - name: test_in_gcp
+        if: github.event_name == 'push'
         env:
           RUSTFLAGS: "-A dead_code -A unused"
         run: cargo test --release --all-features --manifest-path pubsub/Cargo.toml -- --ignored
   spanner:
     name: spanner
     runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.label.name == 'safe to test'
     services:
       spanner:
         image: gcr.io/cloud-spanner-emulator/emulator
@@ -119,11 +123,10 @@ jobs:
           - 9020:9020
           - 9010:9010
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
-      - uses: actions/cache@v2
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -148,6 +151,7 @@ jobs:
           SPANNER_EMULATOR_HOST: 172.17.0.1:9010
       - uses: dtolnay/rust-toolchain@stable
       - name: Setup gcloud
+        if: github.event_name == 'push'
         uses: google-github-actions/setup-gcloud@v0.6.0
         with:
           service_account_key: ${{ secrets.STORAGE_CREDENTIALS }}
@@ -165,18 +169,17 @@ jobs:
   storage:
     name: storage
     runs-on: ubuntu-latest
-    if: contains(github.event.pull_request.labels.*.name, 'safe to test') || ${{ github.event_name }} == 'push'
+    if: github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
+          persist-credentials: false
       - name: Setup gcloud
         uses: google-github-actions/setup-gcloud@v0.6.0
         with:
           service_account_key: ${{ secrets.STORAGE_CREDENTIALS }}
           export_default_credentials: true
-      - uses: actions/cache@v2
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -191,18 +194,17 @@ jobs:
   bigquery:
     name: bigquery
     runs-on: ubuntu-latest
-    if: contains(github.event.pull_request.labels.*.name, 'safe to test') || ${{ github.event_name }} == 'push'
+    if: github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
+          persist-credentials: false
       - name: Setup gcloud
         uses: google-github-actions/setup-gcloud@v0.6.0
         with:
           service_account_key: ${{ secrets.STORAGE_CREDENTIALS }}
           export_default_credentials: true
-      - uses: actions/cache@v2
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -217,18 +219,17 @@ jobs:
   artifact-registry:
     name: artifact-registry
     runs-on: ubuntu-latest
-    if: contains(github.event.pull_request.labels.*.name, 'safe to test') || ${{ github.event_name }} == 'push'
+    if: github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
+          persist-credentials: false
       - name: Setup gcloud
         uses: google-github-actions/setup-gcloud@v0.6.0
         with:
           service_account_key: ${{ secrets.STORAGE_CREDENTIALS }}
           export_default_credentials: true
-      - uses: actions/cache@v2
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
@@ -243,18 +244,17 @@ jobs:
   kms:
     name: kms
     runs-on: ubuntu-latest
-    if: contains(github.event.pull_request.labels.*.name, 'safe to test') || ${{ github.event_name }} == 'push'
+    if: github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.ref }}
-          repository: ${{github.event.pull_request.head.repo.full_name}}
+          persist-credentials: false
       - name: Setup gcloud
         uses: google-github-actions/setup-gcloud@v0.6.0
         with:
           service_account_key: ${{ secrets.STORAGE_CREDENTIALS }}
           export_default_credentials: true
-      - uses: actions/cache@v2
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cargo/registry
